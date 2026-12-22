@@ -10,6 +10,7 @@ use tree_sitter::Node;
 use crate::allow;
 use crate::asserts;
 use crate::config::Config;
+use crate::imports;
 use crate::metrics::{Metrics, measure};
 use crate::source::{Source, children, position};
 
@@ -25,6 +26,7 @@ pub enum Rule {
     ParameterCount,
     MutableGlobal,
     UncheckedAssert,
+    DuplicateImport,
 }
 
 impl Rule {
@@ -37,7 +39,7 @@ impl Rule {
             Self::NestingDepth => Some(4),
             Self::FunctionLines => Some(50),
             Self::ParameterCount => Some(6),
-            Self::MutableGlobal | Self::UncheckedAssert => None,
+            Self::MutableGlobal | Self::UncheckedAssert | Self::DuplicateImport => None,
         }
     }
 }
@@ -77,13 +79,32 @@ impl fmt::Display for Finding {
     }
 }
 
-/// What in `source` breaks a rule that `config` leaves on, in the order it appears.
+/// What in `sources` breaks a rule that `config` leaves on, file by file, in the order it appears.
 ///
 /// # Errors
 ///
 /// When an `ablint:` comment is malformed.
-pub fn check(source: &Source, config: &Config) -> Result<Vec<Finding>, allow::Error> {
-    allow::validate(source)?;
+pub fn check(sources: &[Source], config: &Config) -> Result<Vec<Finding>, allow::Error> {
+    let mut findings = Vec::new();
+    for source in sources {
+        allow::validate(source)?;
+        findings.extend(check_alone(source, config));
+    }
+    let rule = Rule::DuplicateImport;
+    if config.is_enabled(rule) {
+        let duplicates = imports::duplicates(sources).into_iter();
+        findings.extend(
+            duplicates
+                .filter(|found| !allow::is_allowed(found.source, found.import, rule))
+                .map(|found| Finding::new(found.source, found.import, rule, found.message)),
+        );
+    }
+    findings.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
+    Ok(findings)
+}
+
+/// What breaks the rules that need no other file.
+fn check_alone(source: &Source, config: &Config) -> Vec<Finding> {
     let mut broken = Vec::new();
     for item in children(source.root()) {
         match measure(source, item) {
@@ -98,12 +119,11 @@ pub fn check(source: &Source, config: &Config) -> Result<Vec<Finding>, allow::Er
         let asserts = asserts::unchecked(source).into_iter();
         broken.extend(asserts.map(|(node, message)| (node, Rule::UncheckedAssert, message)));
     }
-    broken.sort_by_key(|(node, ..)| node.start_byte());
-    Ok(broken
+    broken
         .into_iter()
         .filter(|(node, rule, _)| !allow::is_allowed(source, *node, *rule))
         .map(|(node, rule, message)| Finding::new(source, node, rule, message))
-        .collect())
+        .collect()
 }
 
 fn over_limits(metrics: &Metrics, config: &Config) -> Vec<(Rule, String)> {
@@ -125,7 +145,7 @@ fn over_limits(metrics: &Metrics, config: &Config) -> Vec<(Rule, String)> {
                     let value = metrics.parameters;
                     (value, format!("takes {value} parameters"))
                 }
-                Rule::MutableGlobal | Rule::UncheckedAssert => return None,
+                Rule::MutableGlobal | Rule::UncheckedAssert | Rule::DuplicateImport => return None,
             };
             (value > limit).then(|| (rule, format!("`{name}` {message}, over {limit}")))
         })

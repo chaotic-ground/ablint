@@ -230,3 +230,38 @@ fn unchecked_assertions_can_be_turned_off() {
     assert_eq!(ablint(dir.path(), &[]).code, 1);
     assert_eq!(ablint(dir.path(), &["--config", "off.toml"]).code, 0);
 }
+
+#[test]
+fn reports_a_file_imported_under_two_paths() {
+    let dir = project(&[
+        ("src/x.ab", "pub fun x() { echo(1) }\n"),
+        ("src/a.ab", "import { x } from \"x.ab\"\n"),
+        ("src/b.ab", "import { x } from \"./x.ab\"\n"),
+        (
+            "src/main.ab",
+            "import { a } from \"a.ab\"\nimport { b } from \"b.ab\"\nimport { x } from \"x.ab\"\n",
+        ),
+        ("src/lib/c.ab", "import { x } from \"../x.ab\"\n"),
+        (
+            "tests/t.ab",
+            "import { a } from \"../src/a.ab\"\nimport { x } from \"../src/x.ab\"\n",
+        ),
+        ("off.toml", "[rules]\nduplicate-import = false\n"),
+    ]);
+    let output = ablint(dir.path(), &[]);
+    assert_eq!(output.code, 1);
+    assert_eq!(
+        output.stdout,
+        "src/b.ab:1:1: `./x.ab` is compiled twice, because src/a.ab:1 imports it under another path [duplicate-import]\n"
+    );
+    assert_eq!(ablint(dir.path(), &["--config", "off.toml"]).code, 0);
+}
+
+#[test]
+fn an_import_cycle_does_not_hang() {
+    let dir = project(&[
+        ("a.ab", "import * from \"sub/b.ab\"\n"),
+        ("sub/b.ab", "import * from \"../a.ab\"\n"),
+    ]);
+    assert_eq!(ablint(dir.path(), &[]).code, 1);
+}

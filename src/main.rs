@@ -50,12 +50,9 @@ fn run(cli: &Cli) -> miette::Result<ExitCode> {
     }
 
     let config = Config::load(cli.config.as_deref())?;
-    let mut clean = true;
-    for source in &sources {
-        for finding in rules::check(source, &config)? {
-            println!("{finding}");
-            clean = false;
-        }
+    let findings = rules::check(&sources, &config)?;
+    for finding in &findings {
+        println!("{finding}");
     }
-    Ok(ExitCode::from(u8::from(!clean)))
+    Ok(ExitCode::from(u8::from(!findings.is_empty())))
 }

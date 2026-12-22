@@ -47,7 +47,7 @@ enum Setting {
 }
 
 impl Config {
-    /// Reads `path`, or `ablint.toml` here when that is `None`; without either, every rule is on.
+    /// Reads `path`, or `ablint.toml` here if there is one; without either, every rule is on.
     ///
     /// # Errors
     ///

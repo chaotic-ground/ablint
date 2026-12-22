@@ -171,7 +171,7 @@ fn a_comment_allows_only_its_rule_and_the_next_item() {
 
 #[test]
 fn a_comment_with_a_typo_is_an_error() {
-    for comment in ["allow mutable-globals", "alow mutable-global", "allow"] {
+    for comment in ["allow mutable-globals", "deny mutable-global", "allow"] {
         let text = format!("main {{\n    // ablint: {comment}\n}}\n");
         let dir = project(&[("typo.ab", &text)]);
         let output = ablint(dir.path(), &[]);

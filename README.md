@@ -5,8 +5,6 @@ A linter for [Amber](https://amber-lang.com).
 ablint looks for what the Amber compiler does not warn about, mainly functions that are hard to follow.
 It reads the syntax only, so it runs without Amber installed.
 
-Under construction: so far it only finds the files and reports syntax errors.
-
 Use at your own risk.
 
 ## Installation
@@ -20,7 +18,38 @@ cargo install --git https://github.com/chaotic-ground/ablint
 ```sh
 ablint          # every .ab file here that git does not ignore
 ablint src x.ab # only these
+ablint --report # the measurements of every function, the most complex first
 ```
+
+It exits with 1 when something breaks a rule, and with 2 when a file cannot be checked.
+
+## Rules
+
+| Rule | Reports a function or `main` with |
+| --- | --- |
+| `cognitive-complexity` | a [cognitive complexity](#cognitive-complexity) over 15 |
+| `nesting-depth` | code more than 4 levels deep |
+| `function-lines` | more than 50 lines |
+| `parameter-count` | more than 6 parameters |
+
+`test` blocks are not measured.
+
+### Cognitive complexity
+
+The score follows [cognitive complexity] as other linters count it: what breaks the straight flow of the
+code costs a point, and more the deeper it is nested.
+
+| Syntax | Cost |
+| --- | --- |
+| `if`, `then … else`, `for`, `while`, `loop` | 1 + nesting |
+| `failed`, `succeeded` and `exited` blocks | 1 + nesting |
+| `else` | 1; an `if` alone in it adds nothing |
+| if-chain | 1 for each branch and the `else`, + nesting once |
+| `and`, `or` | 1 for each run of the same operator |
+| `?`, `trust` | 0 |
+| shell code in `$ … $` | 0 |
+
+[cognitive complexity]: https://clang.llvm.org/extra/clang-tidy/checks/readability/function-cognitive-complexity.html
 
 ## Development
 

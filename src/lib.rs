@@ -1,4 +1,7 @@
 //! A linter for Amber.
 
 pub mod files;
+pub mod metrics;
+pub mod report;
+pub mod rules;
 pub mod source;

@@ -12,8 +12,7 @@ pub struct Error {
     source: ignore::Error,
 }
 
-/// The Amber files that `paths` name, sorted. A directory stands for every `.ab` file in it that
-/// git does not ignore; hidden directories, such as Jura's `.jurassic_park`, are skipped.
+/// The Amber files that `paths` name or contain, sorted, without the hidden and git-ignored ones.
 ///
 /// # Errors
 ///

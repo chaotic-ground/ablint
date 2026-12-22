@@ -32,11 +32,12 @@ It exits with 1 when something breaks a rule, and with 2 when a file cannot be c
 | `function-lines` | more than 50 lines |
 | `parameter-count` | more than 6 parameters |
 
-`test` blocks are not measured. One more rule looks outside functions:
+`test` blocks are not measured. The other rules look for one mistake each:
 
 | Rule | Reports |
 | --- | --- |
 | `mutable-global` | a `let` outside every function; `const` is fine |
+| `unchecked-assert` | an `assert` or `assert_eq` of `std/test` without `?` in a `test` block, where its failure is ignored unless it runs last |
 
 ### Turning rules off
 
@@ -49,7 +50,7 @@ mutable-global = false
 cognitive-complexity = 20
 ```
 
-A comment right above a function, `main` or variable exempts only that one:
+A comment right above a function, `main`, variable or assertion exempts only that one:
 
 ```ab
 // ablint: allow mutable-global

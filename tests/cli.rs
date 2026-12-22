@@ -179,3 +179,54 @@ fn a_comment_with_a_typo_is_an_error() {
         assert!(output.stderr.contains("typo.ab:2:5"), "{}", output.stderr);
     }
 }
+
+#[test]
+fn reports_assertions_whose_failure_is_dropped() {
+    let dir = project(&[(
+        "sum_test.ab",
+        "import { assert, assert_eq } from \"std/test\"
+test \"dropped\" {
+    assert_eq(1, 2)
+    if true { assert(false) }
+    echo(\"passes\")
+}
+test \"handled\" {
+    assert_eq(1, 2)?
+    assert(false) failed { echo(\"no\") }
+    trust assert(false)
+    trust { assert(false) }
+    // ablint: allow unchecked-assert
+    assert(false)
+}
+",
+    )]);
+    let output = ablint(dir.path(), &[]);
+    assert_eq!(output.code, 1);
+    assert_eq!(
+        output.stdout,
+        "sum_test.ab:3:5: `assert_eq` without `?` fails the test only when it runs last [unchecked-assert]\n\
+         sum_test.ab:4:15: `assert` without `?` fails the test only when it runs last [unchecked-assert]\n"
+    );
+}
+
+#[test]
+fn an_assertion_of_another_module_is_not_checked() {
+    let dir = project(&[(
+        "own_test.ab",
+        "fun assert(ok) { echo(ok) }\ntest { assert(false) echo(1) }\n",
+    )]);
+    assert_eq!(ablint(dir.path(), &[]).code, 0);
+}
+
+#[test]
+fn unchecked_assertions_can_be_turned_off() {
+    let dir = project(&[
+        (
+            "a.ab",
+            "import * from \"std/test\"\ntest { assert(false) echo(1) }\n",
+        ),
+        ("off.toml", "[rules]\nunchecked-assert = false\n"),
+    ]);
+    assert_eq!(ablint(dir.path(), &[]).code, 1);
+    assert_eq!(ablint(dir.path(), &["--config", "off.toml"]).code, 0);
+}

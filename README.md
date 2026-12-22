@@ -38,6 +38,9 @@ It exits with 1 when something breaks a rule, and with 2 when a file cannot be c
 | --- | --- |
 | `mutable-global` | a `let` outside every function; `const` is fine |
 | `unchecked-assert` | an `assert` or `assert_eq` of `std/test` without `?` in a `test` block, where its failure is ignored unless it runs last |
+| `duplicate-import` | a file that one program imports under two paths, such as `x.ab` and `./x.ab`: Amber compiles it twice, each copy with its own global variables |
+
+`duplicate-import` follows imports only into the files being linted.
 
 ### Turning rules off
 
@@ -50,7 +53,7 @@ mutable-global = false
 cognitive-complexity = 20
 ```
 
-A comment right above a function, `main`, variable or assertion exempts only that one:
+A comment right above a function, `main`, variable, assertion or import exempts only that one:
 
 ```ab
 // ablint: allow mutable-global

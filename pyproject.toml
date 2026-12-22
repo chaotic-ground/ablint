@@ -1,5 +1,5 @@
 [project]
-name = "github-template-lint"
+name = "ablint-lint"
 version = "0"
 requires-python = ">=3.11"
 

@@ -100,3 +100,82 @@ fn report_lists_every_function_and_checks_nothing() {
         "complexity  nesting  lines  parameters  function\n        15        5      3           7  deep.ab:1 deep\n         0        0      1           0  deep.ab:5 main\n"
     );
 }
+
+#[test]
+fn reports_mutable_globals_but_not_constants_or_locals() {
+    let dir = project(&[(
+        "state.ab",
+        "const LIMIT = 1\nlet count = 0\nlet [a, b] = [1, 2]\nmain {\n    let local = 1\n}\n",
+    )]);
+    let output = ablint(dir.path(), &[]);
+    assert_eq!(output.code, 1);
+    assert_eq!(
+        output.stdout,
+        "state.ab:2:1: `count` can be changed from any function [mutable-global]\n\
+         state.ab:3:1: `a`, `b` can be changed from any function [mutable-global]\n"
+    );
+}
+
+#[test]
+fn the_configuration_turns_rules_off_and_moves_limits() {
+    let dir = project(&[
+        ("deep.ab", DEEP),
+        (
+            "ablint.toml",
+            "[rules]\nnesting-depth = false\nparameter-count = 7\n",
+        ),
+        ("strict.toml", "[rules]\ncognitive-complexity = 14\n"),
+    ]);
+    assert_eq!(ablint(dir.path(), &[]).code, 0);
+
+    let output = ablint(dir.path(), &["--config", "strict.toml"]);
+    assert!(output.stdout.contains("[cognitive-complexity]"));
+    assert!(output.stdout.contains("[nesting-depth]"));
+}
+
+#[test]
+fn a_bad_configuration_is_an_error() {
+    let dir = project(&[("ablint.toml", "[rules]\nnestingdepth = false\n")]);
+    let output = ablint(dir.path(), &[]);
+    assert_eq!(output.code, 2);
+    assert!(output.stderr.contains("nestingdepth"), "{}", output.stderr);
+    assert_eq!(ablint(dir.path(), &["--config", "missing.toml"]).code, 2);
+}
+
+#[test]
+fn a_comment_above_an_item_allows_it() {
+    let allowed = format!(
+        "// Restored on exit.\n// ablint: allow mutable-global\nlet moved = \"\"\n\n\
+         // ablint: allow nesting-depth, parameter-count\n/// Goes deep.\n{DEEP}"
+    );
+    let dir = project(&[("allowed.ab", &allowed)]);
+    let output = ablint(dir.path(), &[]);
+    assert_eq!((output.code, output.stdout.as_str()), (0, ""));
+}
+
+#[test]
+fn a_comment_allows_only_its_rule_and_the_next_item() {
+    let dir = project(&[(
+        "state.ab",
+        "// ablint: allow function-lines\nlet a = 1\n// ablint: allow mutable-global\n\nlet b = 1\n\
+         // ablint: allow mutable-global\nlet c = 1\nlet d = 1 // ablint: allow mutable-global\n\
+         let e = 1\n",
+    )]);
+    let stdout = ablint(dir.path(), &[]).stdout;
+    let lines: Vec<_> = stdout.lines().map(|line| &line[..10]).collect();
+    assert_eq!(
+        lines,
+        ["state.ab:2", "state.ab:5", "state.ab:8", "state.ab:9"]
+    );
+}
+
+#[test]
+fn a_comment_with_a_typo_is_an_error() {
+    for comment in ["allow mutable-globals", "alow mutable-global", "allow"] {
+        let text = format!("main {{\n    // ablint: {comment}\n}}\n");
+        let dir = project(&[("typo.ab", &text)]);
+        let output = ablint(dir.path(), &[]);
+        assert_eq!(output.code, 2, "{comment}");
+        assert!(output.stderr.contains("typo.ab:2:5"), "{}", output.stderr);
+    }
+}

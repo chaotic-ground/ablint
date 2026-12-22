@@ -32,7 +32,31 @@ It exits with 1 when something breaks a rule, and with 2 when a file cannot be c
 | `function-lines` | more than 50 lines |
 | `parameter-count` | more than 6 parameters |
 
-`test` blocks are not measured.
+`test` blocks are not measured. One more rule looks outside functions:
+
+| Rule | Reports |
+| --- | --- |
+| `mutable-global` | a `let` outside every function; `const` is fine |
+
+### Turning rules off
+
+Every rule is on by default. `ablint.toml`, in the directory ablint runs in, turns rules off one by one
+or changes their limits:
+
+```toml
+[rules]
+mutable-global = false
+cognitive-complexity = 20
+```
+
+A comment right above a function, `main` or variable exempts only that one:
+
+```ab
+// ablint: allow mutable-global
+let moved_lock = ""
+```
+
+List several rules with commas. A misspelled rule, in either place, is an error.
 
 ### Cognitive complexity
 

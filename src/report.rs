@@ -19,7 +19,6 @@ pub fn table(mut rows: Vec<(&Path, Metrics)>) -> String {
             nesting,
             lines,
             parameters,
-            ..
         } = metrics;
         let path = path.display();
         writeln!(

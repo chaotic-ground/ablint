@@ -9,7 +9,6 @@ use crate::source::{Source, children, position};
 pub struct Metrics {
     pub name: String,
     pub line: usize,
-    pub column: usize,
     /// The cognitive complexity; the README lists what counts.
     pub complexity: usize,
     /// How many branches, loops and handler blocks the most nested code is inside.
@@ -18,37 +17,39 @@ pub struct Metrics {
     pub parameters: usize,
 }
 
-/// Measures every function and `main` block in `source`, in order. `test` blocks are left out:
-/// a long list of assertions is easy to follow.
+/// Measures `item`, a direct child of the root, if it is a function or `main` block. `test`
+/// blocks are left out: a long list of assertions is easy to follow.
 #[must_use]
-pub fn measure(source: &Source) -> Vec<Metrics> {
+pub fn measure(source: &Source, item: Node) -> Option<Metrics> {
+    let name = match item.kind() {
+        "function_definition" => source.text(item.child_by_field_name("name")?),
+        "main_block" => "main",
+        _ => return None,
+    };
+    let mut counter = Counter {
+        source,
+        complexity: 0,
+        nesting: 0,
+    };
+    counter.visit(item, 0);
+    Some(Metrics {
+        name: name.to_owned(),
+        line: position(item).0,
+        complexity: counter.complexity,
+        nesting: counter.nesting,
+        lines: item.end_position().row - item.start_position().row + 1,
+        parameters: item
+            .child_by_field_name("parameters")
+            .map_or(0, |list| count(list, "function_parameter_list_item")),
+    })
+}
+
+/// Measures every function and `main` block in `source`, in order.
+#[must_use]
+pub fn measure_all(source: &Source) -> Vec<Metrics> {
     children(source.root())
         .into_iter()
-        .filter_map(|node| {
-            let name = match node.kind() {
-                "function_definition" => source.text(node.child_by_field_name("name")?),
-                "main_block" => "main",
-                _ => return None,
-            };
-            let (line, column) = position(node);
-            let mut counter = Counter {
-                source,
-                complexity: 0,
-                nesting: 0,
-            };
-            counter.visit(node, 0);
-            Some(Metrics {
-                name: name.to_owned(),
-                line,
-                column,
-                complexity: counter.complexity,
-                nesting: counter.nesting,
-                lines: node.end_position().row - node.start_position().row + 1,
-                parameters: node
-                    .child_by_field_name("parameters")
-                    .map_or(0, |list| count(list, "function_parameter_list_item")),
-            })
-        })
+        .filter_map(|item| measure(source, item))
         .collect()
 }
 
@@ -154,7 +155,7 @@ mod tests {
     use super::*;
 
     fn measure_text(text: &str) -> Vec<Metrics> {
-        measure(&Source::parse(Path::new("test.ab"), text.to_owned()).unwrap())
+        measure_all(&Source::parse(Path::new("test.ab"), text.to_owned()).unwrap())
     }
 
     /// The complexity and nesting of a function with `body`.

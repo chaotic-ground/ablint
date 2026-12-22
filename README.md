@@ -9,9 +9,9 @@ Use at your own risk.
 
 ## Installation
 
-```sh
-cargo install --git https://github.com/chaotic-ground/ablint
-```
+Download the archive for your platform from the [releases](https://github.com/chaotic-ground/ablint/releases)
+(Linux and macOS, x86_64 and arm64) and put `ablint` on your `PATH`, or build it with
+`cargo install --git https://github.com/chaotic-ground/ablint`.
 
 ## Usage
 

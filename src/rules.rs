@@ -8,6 +8,7 @@ use strum::{Display, EnumIter, EnumString, IntoEnumIterator};
 use tree_sitter::Node;
 
 use crate::allow;
+use crate::asserts;
 use crate::config::Config;
 use crate::metrics::{Metrics, measure};
 use crate::source::{Source, children, position};
@@ -23,6 +24,7 @@ pub enum Rule {
     FunctionLines,
     ParameterCount,
     MutableGlobal,
+    UncheckedAssert,
 }
 
 impl Rule {
@@ -35,7 +37,7 @@ impl Rule {
             Self::NestingDepth => Some(4),
             Self::FunctionLines => Some(50),
             Self::ParameterCount => Some(6),
-            Self::MutableGlobal => None,
+            Self::MutableGlobal | Self::UncheckedAssert => None,
         }
     }
 }
@@ -48,6 +50,19 @@ pub struct Finding {
     pub column: usize,
     pub rule: Rule,
     pub message: String,
+}
+
+impl Finding {
+    fn new(source: &Source, node: Node, rule: Rule, message: String) -> Self {
+        let (line, column) = position(node);
+        Self {
+            path: source.path.clone(),
+            line,
+            column,
+            rule,
+            message,
+        }
+    }
 }
 
 impl fmt::Display for Finding {
@@ -69,27 +84,26 @@ impl fmt::Display for Finding {
 /// When an `ablint:` comment is malformed.
 pub fn check(source: &Source, config: &Config) -> Result<Vec<Finding>, allow::Error> {
     allow::validate(source)?;
-    let mut findings = Vec::new();
+    let mut broken = Vec::new();
     for item in children(source.root()) {
-        let broken = match measure(source, item) {
-            Some(metrics) => over_limits(&metrics, config),
-            None => mutable_global(source, item, config).into_iter().collect(),
-        };
-        let (line, column) = position(item);
-        findings.extend(
-            broken
-                .into_iter()
-                .filter(|(rule, _)| !allow::is_allowed(source, item, *rule))
-                .map(|(rule, message)| Finding {
-                    path: source.path.clone(),
-                    line,
-                    column,
-                    rule,
-                    message,
-                }),
-        );
+        match measure(source, item) {
+            Some(metrics) => {
+                let over = over_limits(&metrics, config).into_iter();
+                broken.extend(over.map(|(rule, message)| (item, rule, message)));
+            }
+            None => broken.extend(mutable_global(source, item, config)),
+        }
     }
-    Ok(findings)
+    if config.is_enabled(Rule::UncheckedAssert) {
+        let asserts = asserts::unchecked(source).into_iter();
+        broken.extend(asserts.map(|(node, message)| (node, Rule::UncheckedAssert, message)));
+    }
+    broken.sort_by_key(|(node, ..)| node.start_byte());
+    Ok(broken
+        .into_iter()
+        .filter(|(node, rule, _)| !allow::is_allowed(source, *node, *rule))
+        .map(|(node, rule, message)| Finding::new(source, node, rule, message))
+        .collect())
 }
 
 fn over_limits(metrics: &Metrics, config: &Config) -> Vec<(Rule, String)> {
@@ -111,7 +125,7 @@ fn over_limits(metrics: &Metrics, config: &Config) -> Vec<(Rule, String)> {
                     let value = metrics.parameters;
                     (value, format!("takes {value} parameters"))
                 }
-                Rule::MutableGlobal => return None,
+                Rule::MutableGlobal | Rule::UncheckedAssert => return None,
             };
             (value > limit).then(|| (rule, format!("`{name}` {message}, over {limit}")))
         })
@@ -119,7 +133,11 @@ fn over_limits(metrics: &Metrics, config: &Config) -> Vec<(Rule, String)> {
 }
 
 /// A `let` outside every function, which any function in the file can change.
-fn mutable_global(source: &Source, item: Node, config: &Config) -> Option<(Rule, String)> {
+fn mutable_global<'a>(
+    source: &'a Source,
+    item: Node<'a>,
+    config: &Config,
+) -> Option<(Node<'a>, Rule, String)> {
     let rule = Rule::MutableGlobal;
     let is_let = matches!(item.kind(), "variable_init" | "variable_init_destruct")
         && children(item).iter().any(|child| child.kind() == "let");
@@ -133,5 +151,5 @@ fn mutable_global(source: &Source, item: Node, config: &Config) -> Option<(Rule,
         .map(|child| format!("`{}`", source.text(child)))
         .collect();
     let message = format!("{} can be changed from any function", names.join(", "));
-    Some((rule, message))
+    Some((item, rule, message))
 }

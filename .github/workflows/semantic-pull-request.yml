@@ -65,10 +65,13 @@ jobs:
         with:
           paths: |
             *.md
-            LICENSE
+            LICENSE-*
             .tf/*
             .github/*
             updatecli/*
             .??*
+            lefthook.yml
+            deny.toml
+            rust-toolchain.toml
             pyproject.toml
             uv.lock

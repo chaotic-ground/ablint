@@ -2,14 +2,21 @@ module "repo" {
   source = "git::https://github.com/chaotic-ground/terraform-github-chaotic-repository?ref=v1.0.1"
 
   name        = "ablint"
-  description = ""
+  description = "A linter for Amber that measures code complexity"
   required_checks = [
     "actionlint",
+    "cargo-deny",
+    "cargo-machete",
+    "clippy",
+    "msrv",
     "no-long-comments",
     "repository-only",
     "rumdl",
+    "rustdoc",
+    "rustfmt",
     "semantic-pull-request",
     "taplo",
+    "test",
     "typos",
     "yamllint",
     "zizmor",

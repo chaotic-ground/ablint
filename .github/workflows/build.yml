@@ -1,0 +1,64 @@
+---
+name: Build
+
+# Release binaries. Release please calls this with a tag to upload to; a pull request that
+# changes this file runs it without uploading, so the matrix is checked before a release needs it.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  # Attaches binaries to a release that was published without them.
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write  # upload release assets
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both macOS targets share one job: a job of its own for aarch64 kept going unassigned.
+        include:
+          - targets: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - targets: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          - targets: aarch64-apple-darwin,x86_64-apple-darwin
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.sha }}
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410  # v2.0.2
+        with:
+          target: ${{ matrix.targets }}
+          cache: false
+      - env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          for target in ${TARGETS//,/ }; do
+            cargo build --release --locked --target "$target"
+            mkdir "dist-$target"
+            cp README.md LICENSE-APACHE LICENSE-MIT "target/$target/release/ablint" "dist-$target/"
+            tar -czf "ablint-$target.tar.gz" -C "dist-$target" .
+          done
+      - if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" ablint-*.tar.gz --repo "$REPOSITORY"

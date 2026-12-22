@@ -13,8 +13,10 @@ categories = ["command-line-utilities", "development-tools"]
 clap = { version = "4.6.10", features = ["derive"] }
 ignore = "0.4.35"
 miette = { version = "7.6.0", features = ["fancy"] }
+serde = { version = "1.0.230", features = ["derive"] }
 strum = { version = "0.28", features = ["derive"] }
 thiserror = "2.0.21"
+toml = "1.2.3"
 tree-sitter = "0.27"
 # Not on crates.io yet; pinned to a commit so a grammar change is a reviewed bump. The version
 # keeps cargo-deny from reading the git source as a wildcard.

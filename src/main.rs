@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use ablint::config::Config;
 use ablint::source::Source;
 use ablint::{files, metrics, report, rules};
 use clap::Parser;
@@ -18,6 +19,9 @@ struct Cli {
     /// Print the measurements of every function, the most complex first, and check nothing.
     #[arg(long)]
     report: bool,
+    /// The configuration file; without it, `ablint.toml` here if there is one.
+    #[arg(long)]
+    config: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -38,16 +42,20 @@ fn run(cli: &Cli) -> miette::Result<ExitCode> {
 
     if cli.report {
         let rows = sources.iter().flat_map(|source| {
-            let measured = metrics::measure(source);
+            let measured = metrics::measure_all(source);
             measured.into_iter().map(|row| (source.path.as_path(), row))
         });
         print!("{}", report::table(rows.collect()));
         return Ok(ExitCode::SUCCESS);
     }
 
-    let findings: Vec<_> = sources.iter().flat_map(rules::check).collect();
-    for finding in &findings {
-        println!("{finding}");
+    let config = Config::load(cli.config.as_deref())?;
+    let mut clean = true;
+    for source in &sources {
+        for finding in rules::check(source, &config)? {
+            println!("{finding}");
+            clean = false;
+        }
     }
-    Ok(ExitCode::from(u8::from(!findings.is_empty())))
+    Ok(ExitCode::from(u8::from(!clean)))
 }

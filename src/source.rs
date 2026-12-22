@@ -42,14 +42,7 @@ impl Source {
         Self::parse(path, text)
     }
 
-    /// # Errors
-    ///
-    /// When `text` is not valid Amber.
-    ///
-    /// # Panics
-    ///
-    /// Never: the grammar is built in and parsing is not cancelled.
-    pub fn parse(path: &Path, text: String) -> Result<Self, Error> {
+    pub(crate) fn parse(path: &Path, text: String) -> Result<Self, Error> {
         let mut parser = Parser::new();
         parser
             .set_language(&tree_sitter_amber::language())

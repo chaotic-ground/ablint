@@ -5,11 +5,12 @@ use ablint::source::Source;
 use ablint::{files, metrics, report, rules};
 use clap::Parser;
 
+const EXIT_CODES: &str =
+    "Exits with 1 when something breaks a rule, and with 2 when a file cannot be checked.";
+
 /// A linter for Amber.
-///
-/// Exits with 1 when something breaks a rule, and with 2 when a file cannot be checked.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, about, after_help = EXIT_CODES)]
 struct Cli {
     /// The files and directories to lint.
     #[arg(default_value = ".")]
